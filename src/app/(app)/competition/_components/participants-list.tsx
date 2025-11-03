@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { MoreHorizontal, PlusCircle, Trash2, Edit, UserX } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Trash2, Edit, UserX, TestTube2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -23,7 +23,10 @@ import {
     AlertDialogTrigger,
   } from '@/components/ui/alert-dialog';
 import { ParticipantForm } from '@/components/participant-form';
+import { DummyParticipantGenerator } from '@/components/dummy-participant-generator';
 import type { Competition, Participant } from '@/lib/types';
+import { generateDummyParticipant } from '@/lib/sample-data';
+
 
 interface ParticipantsListProps {
   competition: Competition;
@@ -33,6 +36,7 @@ interface ParticipantsListProps {
 
 export default function ParticipantsList({ competition, participants, setParticipants }: ParticipantsListProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [dummyDialogOpen, setDummyDialogOpen] = useState(false);
   const [editingParticipant, setEditingParticipant] = useState<Participant | null>(null);
 
   const handleCreateNew = () => {
@@ -59,6 +63,20 @@ export default function ParticipantsList({ competition, participants, setPartici
     }
   }
 
+  const handleGenerateDummies = (count: number) => {
+    const newDummies = Array.from({ length: count }, () => {
+        const dummyData = generateDummyParticipant();
+        return {
+            ...dummyData,
+            id: crypto.randomUUID(),
+            competition_id: competition.id,
+            registration_date: new Date().toISOString(),
+            pool_assignment: null
+        }
+    })
+    setParticipants(prev => [...prev, ...newDummies]);
+  }
+
   return (
     <>
       <Card>
@@ -68,10 +86,16 @@ export default function ParticipantsList({ competition, participants, setPartici
               <CardTitle>Participants</CardTitle>
               <CardDescription>A list of all registered participants.</CardDescription>
             </div>
-            <Button onClick={handleCreateNew}>
-              <PlusCircle className="mr-2 h-4 w-4" />
-              Add Participant
-            </Button>
+            <div className="flex items-center gap-2">
+                <Button variant="outline" onClick={() => setDummyDialogOpen(true)}>
+                    <TestTube2 className="mr-2 h-4 w-4" />
+                    Generate Dummies
+                </Button>
+                <Button onClick={handleCreateNew}>
+                    <PlusCircle className="mr-2 h-4 w-4" />
+                    Add Participant
+                </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
@@ -149,6 +173,11 @@ export default function ParticipantsList({ competition, participants, setPartici
         participant={editingParticipant}
         competition={competition}
         onFormSubmit={handleFormSubmit}
+      />
+      <DummyParticipantGenerator
+        isOpen={dummyDialogOpen}
+        setIsOpen={setDummyDialogOpen}
+        onGenerate={handleGenerateDummies}
       />
     </>
   );

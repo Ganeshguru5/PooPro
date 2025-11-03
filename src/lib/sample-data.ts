@@ -2,6 +2,7 @@
 import { faker } from '@faker-js/faker';
 import { Competition, Participant } from './types';
 import { AGE_CATEGORIES, getWeightCategoriesForAgeCategory } from './categories';
+import { TAMIL_NADU_DISTRICTS } from './constants';
 
 export function generateSampleCompetition(): Omit<Competition, 'id' | 'created_at' | 'updated_at'> {
   const ageCategory = faker.helpers.arrayElement(AGE_CATEGORIES);
@@ -22,12 +23,9 @@ export function generateSampleCompetition(): Omit<Competition, 'id' | 'created_a
   };
 }
 
-export function generateSampleParticipant(): Omit<Participant, 'id' | 'competition_id' | 'created_at' | 'updated_at'> {
-    return {
-        name: faker.person.fullName(),
-        dob: faker.date.past({ years: 20, refDate: new Date() }).toISOString(),
-        weight: faker.number.int({ min: 40, max: 120 }),
-        district: faker.location.city(),
-        coach_name: faker.person.firstName(),
-    };
+export function generateDummyParticipant(): Pick<Participant, 'name' | 'district'> {
+  return {
+      name: faker.person.fullName(),
+      district: faker.helpers.arrayElement(TAMIL_NADU_DISTRICTS),
+  };
 }
