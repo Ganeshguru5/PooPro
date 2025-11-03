@@ -130,10 +130,10 @@ export default function PoolsManager({ competition, participants, setParticipant
         if (poolParticipants.length === 0) return;
 
         if (yPos > 43) { // Add space between pools
-            yPos += 15;
+            yPos += 10;
         }
 
-        if (yPos > pageHeight - 40) { // check if new pool needs a new page
+        if (yPos > pageHeight - 40) { // check if new pool needs a new page, though unlikely with smaller sizes
             doc.addPage();
             yPos = 15;
         }
@@ -142,18 +142,18 @@ export default function PoolsManager({ competition, participants, setParticipant
         doc.setFont('helvetica', 'bold');
         doc.text(poolName, pageWidth / 2, yPos, { align: 'center' });
 
-        yPos += 12;
-        doc.setFontSize(12);
+        yPos += 8;
+        doc.setFontSize(10);
         doc.setFont('helvetica', 'bold');
         doc.text(`${ageCategoryName} - ${weightCategoryName}`, 14, yPos);
 
         if (weightCategoryDescription) {
-            doc.setFontSize(10);
+            doc.setFontSize(8);
             doc.setFont('helvetica', 'normal');
-            doc.text(`Weight: ${weightCategoryDescription}`, 14, yPos + 5);
+            doc.text(`Weight: ${weightCategoryDescription}`, 14, yPos + 4);
         }
 
-        yPos += 15;
+        yPos += 10;
 
         // BRACKET LOGIC
         const numParticipants = poolParticipants.length;
@@ -181,10 +181,10 @@ export default function PoolsManager({ competition, participants, setParticipant
             finalPlayerOrder[seedIndex] = player;
         });
 
-        const playerBoxHeight = 10;
-        const verticalGap = 4;
-        const playerBoxWidth = 60;
-        const horizontalGap = 20;
+        const playerBoxHeight = 8;
+        const verticalGap = 2;
+        const playerBoxWidth = 55;
+        const horizontalGap = 15;
         const startX = 14;
         let startY = yPos;
 
@@ -206,13 +206,14 @@ export default function PoolsManager({ competition, participants, setParticipant
             doc.rect(startX, boxY, playerBoxWidth, playerBoxHeight);
 
             if (player) {
-                doc.setFontSize(8);
-                doc.text(`${i + 1} ${player.district} ${player.name}`, startX + 2, lineY + 1.5, {
+                doc.setFontSize(7);
+                const playerText = `${i + 1} ${player.district} ${player.name}`;
+                doc.text(playerText, startX + 2, lineY + 1.5, {
                     maxWidth: playerBoxWidth - 4,
                     align: 'left',
                 });
             } else {
-                 doc.setFontSize(8);
+                 doc.setFontSize(7);
                  doc.text("", startX + 2, lineY + 1.5);
             }
         }
@@ -266,7 +267,7 @@ export default function PoolsManager({ competition, participants, setParticipant
             playersInRound /= 2;
         }
 
-        yPos = startY + totalBracketHeight + 10;
+        yPos = startY + totalBracketHeight + 5;
     });
 
     doc.save(`${competition.competition_name}_pools.pdf`);
@@ -372,3 +373,5 @@ export default function PoolsManager({ competition, participants, setParticipant
     </Card>
   );
 }
+
+    
