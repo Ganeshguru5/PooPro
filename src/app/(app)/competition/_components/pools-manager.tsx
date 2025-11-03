@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import { useState, useMemo } from 'react';
@@ -93,72 +91,149 @@ export default function PoolsManager({ competition, participants, setParticipant
   const poolNames = useMemo(() => ['unassigned', ...pools.filter(([key]) => key !== 'unassigned').map(([key]) => key)], [pools]);
   
   const handleExportPDF = () => {
-    const doc = new jsPDF();
-    const pageWidth = doc.internal.pageSize.getWidth();
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
     const { ageCategoryName, weightCategoryName, weightCategoryDescription } = getCategoryInfo(competition.age_category, competition.weight_category);
-  
-    // --- Document Header ---
-    doc.setFontSize(16);
-    doc.setFont('helvetica', 'bold');
-    doc.text(competition.competition_name, pageWidth / 2, 15, { align: 'center' });
-  
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`Venue: ${competition.address}`, pageWidth / 2, 22, { align: 'center' });
-
-    if (competition.start_date && !isNaN(new Date(competition.start_date).getTime())) {
-        const startDate = format(new Date(competition.start_date), 'dd/MM/yyyy');
-        const endDate = format(new Date(competition.end_date), 'dd/MM/yyyy');
-        doc.text(`From: ${startDate} To: ${endDate}`, pageWidth / 2, 28, { align: 'center' });
-    }
-    doc.text(`Organised By: ${competition.organized_by}`, pageWidth / 2, 34, { align: 'center' });
-  
     const weightInfo = `${ageCategoryName} - ${weightCategoryName} (${weightCategoryDescription})`;
-    doc.text(weightInfo, pageWidth - 14, 40, { align: 'right' });
-  
-    // --- Pool Logic ---
+
     const sortedParticipants = [...participants].sort((a, b) => a.name.localeCompare(b.name));
     const midPoint = Math.ceil(sortedParticipants.length / 2);
     const pool1 = sortedParticipants.slice(0, midPoint);
     const pool2 = sortedParticipants.slice(midPoint);
-  
-    const drawPoolList = (poolName: string, poolParticipants: Participant[], startX: number, startY: number) => {
-      doc.setFontSize(12);
+    const allPools = [{name: 'Pool 1', participants: pool1}, {name: 'Pool 2', participants: pool2}];
+
+    allPools.forEach((pool, index) => {
+      if (pool.participants.length === 0) return;
+
+      if (index > 0) {
+        doc.addPage();
+      }
+
+      // --- Document Header ---
+      doc.setFontSize(16);
       doc.setFont('helvetica', 'bold');
-      doc.text(poolName, startX, startY);
-  
-      const tableBody = poolParticipants.map((p, index) => [
-        `${index + 1}`,
-        p.district,
-        p.name
-      ]);
+      doc.text(competition.competition_name, doc.internal.pageSize.getWidth() / 2, 30, { align: 'center' });
+
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      doc.text(`Venue: ${competition.address}`, doc.internal.pageSize.getWidth() / 2, 45, { align: 'center' });
+      if (competition.start_date && !isNaN(new Date(competition.start_date).getTime())) {
+          const startDate = format(new Date(competition.start_date), 'dd/MM/yyyy');
+          const endDate = format(new Date(competition.end_date), 'dd/MM/yyyy');
+          doc.text(`From: ${startDate} To: ${endDate}`, doc.internal.pageSize.getWidth() / 2, 60, { align: 'center' });
+      }
+      doc.text(`Organised By: ${competition.organized_by}`, doc.internal.pageSize.getWidth() / 2, 75, { align: 'center' });
+
+      doc.setFont('helvetica', 'bold');
+      doc.text(pool.name, doc.internal.pageSize.getWidth() / 2, 95, { align: 'center' });
+      doc.text(weightInfo, doc.internal.pageSize.getWidth() - 20, 95, { align: 'right' });
+
+
+      // --- Bracket Logic ---
+      const players = pool.participants;
+      const numPlayers = players.length;
+      const bracketSize = Math.pow(2, Math.ceil(Math.log2(numPlayers)));
+      const numByes = bracketSize - numPlayers;
       
-      (doc as any).autoTable({
-        head: [['S.No', 'District Code', 'Player Name']],
-        body: tableBody,
-        startY: startY + 5,
-        startX: startX,
-        theme: 'plain',
-        styles: { fontSize: 8, cellPadding: 1.5 },
-        headStyles: { fontStyle: 'bold', fillColor: [230, 230, 230] },
-        columnStyles: {
-            0: { cellWidth: 15 },
-            1: { cellWidth: 25 },
-            2: { cellWidth: 'auto' },
-        },
-        margin: { left: startX }
-      });
-  
-      return (doc as any).lastAutoTable.finalY;
-    };
-  
-    const col1X = 14;
-    const col2X = pageWidth / 2 + 7;
-    let yPos = 50;
-  
-    drawPoolList('Pool 1', pool1, col1X, yPos);
-    drawPoolList('Pool 2', pool2, col2X, yPos);
-  
+      const seededPlayers: (Participant | 'BYE')[] = [];
+      const playersWithByes = players.slice(0, numByes);
+      const playersInFirstRound = players.slice(numByes);
+
+      let playerIndex = 0;
+      for (let i = 0; i < bracketSize / 2; i++) {
+        // Top half
+        if (playersWithByes.includes(players[i])) {
+            seededPlayers.push(players[i], 'BYE');
+        } else {
+            seededPlayers.push(playersInFirstRound[playerIndex++]);
+            seededPlayers.push(playersInFirstRound[playerIndex++]);
+        }
+      }
+      
+      const finalPlayerOrder: (Participant | 'BYE')[] = [];
+      const mid = seededPlayers.length / 2;
+      for (let i = 0; i < mid; i++) {
+          finalPlayerOrder.push(seededPlayers[i]);
+          if(mid + i < seededPlayers.length) {
+            finalPlayerOrder.push(seededPlayers[mid + i]);
+          }
+      }
+
+      // Drawing constants
+      const boxWidth = 120;
+      const boxHeight = 25;
+      const verticalGap = 15;
+      const horizontalGap = 60;
+      const startX = 20;
+      let startY = 120;
+      const pageHeight = doc.internal.pageSize.getHeight();
+      
+      let roundPositions: { x: number; y: number; player: Participant | 'BYE' }[] = [];
+      
+      // Draw first round
+      for (let i = 0; i < finalPlayerOrder.length; i++) {
+        const player = finalPlayerOrder[i];
+        const y = startY + i * (boxHeight + verticalGap);
+        roundPositions.push({ x: startX, y: y, player: player });
+
+        if (player !== 'BYE') {
+          doc.setFontSize(8);
+          doc.setDrawColor(0);
+          doc.rect(startX, y, boxWidth, boxHeight);
+          doc.text(`${i+1}. ${player.district} - ${player.name}`, startX + 5, y + (boxHeight / 2) + 3);
+        }
+      }
+
+      let playersInRound = finalPlayerOrder.length;
+      let currentX = startX;
+
+      while (playersInRound > 1) {
+        const nextRoundPositions: { x: number; y: number; player: Participant | 'BYE'}[] = [];
+        for (let i = 0; i < roundPositions.length; i += 2) {
+          const p1Pos = roundPositions[i];
+          const p2Pos = roundPositions[i + 1];
+
+          const p1IsBye = p1Pos.player === 'BYE';
+          const p2IsBye = p2Pos.player === 'BYE';
+          
+          let winnerY;
+
+          if (!p2Pos) { // Odd number of players in this round (shouldn't happen after round 1)
+              winnerY = p1Pos.y;
+              doc.line(currentX + boxWidth, winnerY + boxHeight / 2, currentX + boxWidth + horizontalGap, winnerY + boxHeight / 2);
+              nextRoundPositions.push({ x: currentX + boxWidth + horizontalGap, y: winnerY, player: p1Pos.player });
+              continue;
+          }
+
+          if (p1IsBye) { // Player 2 gets a bye
+            winnerY = p2Pos.y;
+            doc.line(currentX + boxWidth, winnerY + boxHeight / 2, currentX + boxWidth + horizontalGap, winnerY + boxHeight / 2);
+            nextRoundPositions.push({ x: currentX + boxWidth + horizontalGap, y: winnerY, player: p2Pos.player });
+          } else if (p2IsBye) { // Player 1 gets a bye
+            winnerY = p1Pos.y;
+            doc.line(currentX + boxWidth, winnerY + boxHeight / 2, currentX + boxWidth + horizontalGap, winnerY + boxHeight / 2);
+            nextRoundPositions.push({ x: currentX + boxWidth + horizontalGap, y: winnerY, player: p1Pos.player });
+          } else { // Standard match
+            const y1 = p1Pos.y + boxHeight / 2;
+            const y2 = p2Pos.y + boxHeight / 2;
+            winnerY = (p1Pos.y + p2Pos.y) / 2;
+            
+            const lineX1 = currentX + boxWidth;
+            const lineX2 = lineX1 + horizontalGap / 2;
+
+            doc.line(lineX1, y1, lineX2, y1); // P1 horizontal
+            doc.line(lineX1, y2, lineX2, y2); // P2 horizontal
+            doc.line(lineX2, y1, lineX2, y2); // Vertical connector
+            doc.line(lineX2, winnerY + boxHeight / 2, lineX2 + horizontalGap / 2, winnerY + boxHeight / 2); // To next round
+            
+            nextRoundPositions.push({ x: currentX + boxWidth + horizontalGap, y: winnerY, player: p1Pos.player }); // Placeholder winner
+          }
+        }
+        roundPositions = nextRoundPositions;
+        currentX += horizontalGap;
+        playersInRound /= 2;
+      }
+    });
+
     doc.save(`${competition.competition_name}_fixture.pdf`);
   };
   
@@ -263,3 +338,5 @@ export default function PoolsManager({ competition, participants, setParticipant
     </Card>
   );
 }
+
+    
