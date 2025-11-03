@@ -111,31 +111,38 @@ export default function PoolsManager({ competition, participants, setParticipant
       { name: 'Pool 2', participants: pool2 }
     ];
 
-    twoPools.forEach(({ name: poolName, participants: poolParticipants }, poolIndex) => {
+    // HEADING
+    doc.setFontSize(16);
+    doc.setFont('helvetica', 'bold');
+    doc.text(competition.competition_name, pageWidth / 2, 15, { align: 'center' });
+    
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    if (competition.start_date && !isNaN(new Date(competition.start_date).getTime())) {
+        doc.text(`Date: ${format(new Date(competition.start_date), 'dd/MM/yyyy')}`, pageWidth / 2, 21, { align: 'center' });
+    }
+    doc.text(`Organized by: ${competition.organized_by}`, pageWidth / 2, 27, { align: 'center' });
+    doc.text(competition.address, pageWidth / 2, 33, { align: 'center' });
+    
+    let yPos = 43;
+
+    twoPools.forEach(({ name: poolName, participants: poolParticipants }) => {
         if (poolParticipants.length === 0) return;
 
-        if (poolIndex > 0) {
-            doc.addPage();
+        if (yPos > 43) { // Add space between pools
+            yPos += 15;
         }
 
-        // HEADING
-        doc.setFontSize(16);
-        doc.setFont('helvetica', 'bold');
-        doc.text(competition.competition_name, pageWidth / 2, 15, { align: 'center' });
-        
-        doc.setFontSize(10);
-        doc.setFont('helvetica', 'normal');
-        if (competition.start_date && !isNaN(new Date(competition.start_date).getTime())) {
-            doc.text(`Date: ${format(new Date(competition.start_date), 'dd/MM/yyyy')}`, pageWidth / 2, 21, { align: 'center' });
+        if (yPos > pageHeight - 40) { // check if new pool needs a new page
+            doc.addPage();
+            yPos = 15;
         }
-        doc.text(`Organized by: ${competition.organized_by}`, pageWidth / 2, 27, { align: 'center' });
-        doc.text(competition.address, pageWidth / 2, 33, { align: 'center' });
-        
+
         doc.setFontSize(14);
         doc.setFont('helvetica', 'bold');
-        doc.text(poolName, pageWidth / 2, 43, { align: 'center' });
+        doc.text(poolName, pageWidth / 2, yPos, { align: 'center' });
 
-        let yPos = 55;
+        yPos += 12;
         doc.setFontSize(12);
         doc.setFont('helvetica', 'bold');
         doc.text(`${ageCategoryName} - ${weightCategoryName}`, 14, yPos);
@@ -152,6 +159,7 @@ export default function PoolsManager({ competition, participants, setParticipant
         const numParticipants = poolParticipants.length;
         if (numParticipants < 1) {
             doc.text("No participants in this pool.", 14, yPos);
+            yPos += 10;
             return;
         }
         
@@ -166,7 +174,7 @@ export default function PoolsManager({ competition, participants, setParticipant
         };
 
         const finalSeeding = seedOrder(bracketSize);
-        let finalPlayerOrder: (Participant | 'BYE')[] = new Array(bracketSize).fill('BYE');
+        let finalPlayerOrder: (Participant | null)[] = new Array(bracketSize).fill(null);
         
         poolParticipants.forEach((player, index) => {
             const seedIndex = finalSeeding[index] - 1;
@@ -197,7 +205,7 @@ export default function PoolsManager({ competition, participants, setParticipant
             
             doc.rect(startX, boxY, playerBoxWidth, playerBoxHeight);
 
-            if (player !== 'BYE') {
+            if (player) {
                 doc.setFontSize(8);
                 doc.text(`${i + 1} ${player.district} ${player.name}`, startX + 2, lineY + 1.5, {
                     maxWidth: playerBoxWidth - 4,
@@ -212,9 +220,12 @@ export default function PoolsManager({ competition, participants, setParticipant
         // Draw subsequent rounds
         let currentX = startX + playerBoxWidth;
         let playersInRound = bracketSize;
+        let currentPlayers = [...finalPlayerOrder];
 
         while (playersInRound > 1) {
             const nextRoundPositions: {x: number, y: number}[] = [];
+            const nextPlayers: (Participant | null)[] = [];
+
             for (let i = 0; i < playersInRound; i += 2) {
                 const pos1 = roundPositions[i];
                 const pos2 = roundPositions[i+1];
@@ -222,35 +233,40 @@ export default function PoolsManager({ competition, participants, setParticipant
                 const midY = (pos1.y + pos2.y) / 2;
                 const nextX = currentX + horizontalGap;
 
-                const player1 = finalPlayerOrder[i];
-                const player2 = finalPlayerOrder[i+1];
+                const player1 = currentPlayers[i];
+                const player2 = currentPlayers[i+1];
 
-                if (player1 === 'BYE' && player2 !== 'BYE') {
+                if (player1 === null && player2 !== null) {
                    // Player 2 gets a bye
                    doc.line(currentX, pos2.y, nextX, pos2.y);
                    nextRoundPositions.push({ x: nextX, y: pos2.y });
-                } else if (player2 === 'BYE' && player1 !== 'BYE') {
+                   nextPlayers.push(player2);
+                } else if (player2 === null && player1 !== null) {
                    // Player 1 gets a bye
                    doc.line(currentX, pos1.y, nextX, pos1.y);
                    nextRoundPositions.push({ x: nextX, y: pos1.y });
-                } else if (player1 !== 'BYE' && player2 !== 'BYE') {
+                   nextPlayers.push(player1);
+                } else if (player1 !== null && player2 !== null) {
                    // Regular match
                    doc.line(currentX, pos1.y, currentX + horizontalGap / 2, pos1.y);
                    doc.line(currentX, pos2.y, currentX + horizontalGap / 2, pos2.y);
                    doc.line(currentX + horizontalGap / 2, pos1.y, currentX + horizontalGap / 2, pos2.y);
                    doc.line(currentX + horizontalGap / 2, midY, nextX, midY);
                    nextRoundPositions.push({ x: nextX, y: midY });
+                   nextPlayers.push(null); // Placeholder for winner
                 } else {
                    // Both are BYEs, theoretically possible in very small brackets
-                   // No line needed, but we need a placeholder in the next round
                    nextRoundPositions.push({ x: nextX, y: midY });
+                   nextPlayers.push(null);
                 }
             }
-            finalPlayerOrder = finalPlayerOrder.filter((_, i) => i % 2 === 0 || finalPlayerOrder[i-1] === 'BYE');
+            currentPlayers = nextPlayers;
             roundPositions = nextRoundPositions;
             currentX += horizontalGap;
             playersInRound /= 2;
         }
+
+        yPos = startY + totalBracketHeight + 10;
     });
 
     doc.save(`${competition.competition_name}_pools.pdf`);
