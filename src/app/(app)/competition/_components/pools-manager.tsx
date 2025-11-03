@@ -152,11 +152,21 @@ export default function PoolsManager({ competition, participants, setParticipant
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
     const { ageCategoryName, weightCategoryName, weightCategoryDescription } = getCategoryInfo(competition.age_category, competition.weight_category);
-    
-    pools.forEach(([poolName, poolParticipants], poolIndex) => {
-        if (poolName === 'unassigned' || poolParticipants.length === 0) return;
 
-        if (poolIndex > 0 && !(poolIndex === 1 && pools[0][0] === 'unassigned' && pools[0][1].length === 0)) {
+    const sortedParticipants = [...participants].sort((a, b) => a.name.localeCompare(b.name));
+    const midPoint = Math.ceil(sortedParticipants.length / 2);
+    const pool1 = sortedParticipants.slice(0, midPoint);
+    const pool2 = sortedParticipants.slice(midPoint);
+
+    const twoPools = [
+      { name: 'Pool 1', participants: pool1 },
+      { name: 'Pool 2', participants: pool2 }
+    ];
+
+    twoPools.forEach(({ name: poolName, participants: poolParticipants }, poolIndex) => {
+        if (poolParticipants.length === 0) return;
+
+        if (poolIndex > 0) {
             doc.addPage();
         }
 
@@ -198,27 +208,22 @@ export default function PoolsManager({ competition, participants, setParticipant
         }
         
         const bracketSize = Math.pow(2, Math.ceil(Math.log2(numParticipants)));
-
-        const seedOrder = (n: number) => {
+        
+        const seedOrder = (n: number): number[] => {
             if (n === 1) return [1];
+            if (n === 2) return [1, 2];
             const top = seedOrder(n / 2);
             const bottom = seedOrder(n / 2).map(i => n - i + 1).reverse();
             return [...top, ...bottom];
         };
 
-        const distributePlayers = (players: Participant[]): (Participant | 'BYE')[] => {
-            const finalSlots = new Array(bracketSize).fill('BYE');
-            const seeds = seedOrder(bracketSize);
-            
-            players.forEach((player, index) => {
-                const pos = seeds[index] - 1;
-                finalSlots[pos] = player;
-            });
-
-            return finalSlots;
-        };
-
-        const finalPlayerOrder = distributePlayers(poolParticipants);
+        const finalSeeding = seedOrder(bracketSize);
+        const finalPlayerOrder: (Participant | 'BYE')[] = new Array(bracketSize).fill('BYE');
+        
+        poolParticipants.forEach((player, index) => {
+            const seedIndex = finalSeeding[index] - 1;
+            finalPlayerOrder[seedIndex] = player;
+        });
 
         const playerBoxHeight = 10;
         const verticalGap = 4;
@@ -229,7 +234,8 @@ export default function PoolsManager({ competition, participants, setParticipant
 
         const totalBracketHeight = bracketSize * (playerBoxHeight + verticalGap) - verticalGap;
         if (startY + totalBracketHeight > pageHeight - 10) {
-            startY = 15; // Reset for new page if it overflows
+            doc.addPage();
+            startY = 15; 
         }
 
         let roundPositions: {x: number, y: number}[] = [];
@@ -245,34 +251,23 @@ export default function PoolsManager({ competition, participants, setParticipant
 
             if (player !== 'BYE') {
                 doc.setFontSize(8);
-                const playerText = `${i + 1} ${player.district} ${player.name}`;
-                doc.text(playerText, startX + 2, lineY + 1, {
+                doc.text(`${i + 1} ${player.district} ${player.name}`, startX + 2, lineY + 1.5, {
                     maxWidth: playerBoxWidth - 4,
-                    lineHeightFactor: 1,
+                    align: 'left',
                 });
             }
         }
 
         // Draw subsequent rounds
-        let round = 1;
         let currentX = startX + playerBoxWidth;
+        let playersInRound = bracketSize;
 
-        while (roundPositions.length > 1) {
+        while (playersInRound > 1) {
             const nextRoundPositions: {x: number, y: number}[] = [];
-            for (let i = 0; i < roundPositions.length; i += 2) {
+            for (let i = 0; i < playersInRound; i += 2) {
                 const pos1 = roundPositions[i];
                 const pos2 = roundPositions[i + 1];
 
-                const player1 = finalPlayerOrder[i];
-                const player2 = finalPlayerOrder[i+1];
-
-                if (pos2 === undefined) { // Winner from a previous bye
-                    const nextX = currentX + horizontalGap;
-                    doc.line(currentX, pos1.y, nextX, pos1.y);
-                    nextRoundPositions.push({ x: nextX, y: pos1.y });
-                    continue;
-                }
-                
                 const midY = (pos1.y + pos2.y) / 2;
                 const nextX = currentX + horizontalGap;
                 
@@ -285,7 +280,7 @@ export default function PoolsManager({ competition, participants, setParticipant
             }
             roundPositions = nextRoundPositions;
             currentX += horizontalGap;
-            round++;
+            playersInRound /= 2;
         }
     });
 
@@ -325,7 +320,7 @@ export default function PoolsManager({ competition, participants, setParticipant
                     {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Shuffle className="mr-2 h-4 w-4" />}
                     Generate Pools
                 </Button>
-                {hasAssignedPools && (
+                {participants.length > 0 && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button variant="outline">
