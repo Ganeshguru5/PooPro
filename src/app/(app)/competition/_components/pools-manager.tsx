@@ -60,11 +60,10 @@ export default function PoolsManager({ competition, participants, setParticipant
 
     try {
       // Simple 2-pool split
-      const numPools = 2;
       const shuffledParticipants = [...participants].sort(() => 0.5 - Math.random());
       
       const updatedParticipants = shuffledParticipants.map((participant, index) => {
-        const poolNumber = (index % numPools) + 1;
+        const poolNumber = (index % 2) + 1;
         return { ...participant, pool_assignment: `Pool ${poolNumber}` };
       });
       
@@ -124,31 +123,33 @@ export default function PoolsManager({ competition, participants, setParticipant
       doc.text(`Organised By: ${competition.organized_by}`, doc.internal.pageSize.getWidth() / 2, 75, { align: 'center' });
 
       doc.setFont('helvetica', 'bold');
-      doc.text(pool.name, doc.internal.pageSize.getWidth() / 2, 95, { align: 'center' });
+      doc.text(pool.name, 40, 95);
       doc.text(weightInfo, doc.internal.pageSize.getWidth() - 20, 95, { align: 'right' });
 
 
       // --- Bracket Logic ---
       const players = pool.participants;
       const numPlayers = players.length;
+      if (numPlayers === 0) return;
+
       const bracketSize = Math.pow(2, Math.ceil(Math.log2(numPlayers)));
       const numByes = bracketSize - numPlayers;
       
       const seededPlayers: (Participant | 'BYE')[] = [];
       const playersWithByes = players.slice(0, numByes);
       const playersInFirstRound = players.slice(numByes);
-
-      let playerIndex = 0;
+      
+      let p_idx = 0;
+      let bye_idx = 0;
       for (let i = 0; i < bracketSize / 2; i++) {
-        // Top half
-        if (playersWithByes.includes(players[i])) {
-            seededPlayers.push(players[i], 'BYE');
+        if (i < numByes) {
+            seededPlayers.push(players[bye_idx++], 'BYE');
         } else {
-            seededPlayers.push(playersInFirstRound[playerIndex++]);
-            seededPlayers.push(playersInFirstRound[playerIndex++]);
+            seededPlayers.push(playersInFirstRound[p_idx++]);
+            seededPlayers.push(playersInFirstRound[p_idx++]);
         }
       }
-      
+
       const finalPlayerOrder: (Participant | 'BYE')[] = [];
       const mid = seededPlayers.length / 2;
       for (let i = 0; i < mid; i++) {
@@ -158,79 +159,76 @@ export default function PoolsManager({ competition, participants, setParticipant
           }
       }
 
-      // Drawing constants
+      // --- Drawing ---
       const boxWidth = 120;
-      const boxHeight = 25;
-      const verticalGap = 15;
-      const horizontalGap = 60;
+      const boxHeight = 20;
+      const verticalGap = 10;
+      const horizontalGap = 40;
       const startX = 20;
-      let startY = 120;
-      const pageHeight = doc.internal.pageSize.getHeight();
+      const startY = 120;
       
-      let roundPositions: { x: number; y: number; player: Participant | 'BYE' }[] = [];
-      
+      type Position = { x: number; y: number; player: Participant | 'BYE' };
+      let roundPositions: Position[] = [];
+
       // Draw first round
       for (let i = 0; i < finalPlayerOrder.length; i++) {
         const player = finalPlayerOrder[i];
         const y = startY + i * (boxHeight + verticalGap);
-        roundPositions.push({ x: startX, y: y, player: player });
+        roundPositions.push({ x: startX, y, player });
 
         if (player !== 'BYE') {
           doc.setFontSize(8);
           doc.setDrawColor(0);
           doc.rect(startX, y, boxWidth, boxHeight);
-          doc.text(`${i+1}. ${player.district} - ${player.name}`, startX + 5, y + (boxHeight / 2) + 3);
+          doc.text(`${player.district} - ${player.name}`, startX + 5, y + (boxHeight / 2) + 3);
         }
       }
 
-      let playersInRound = finalPlayerOrder.length;
       let currentX = startX;
+      let currentRoundPositions = roundPositions;
 
-      while (playersInRound > 1) {
-        const nextRoundPositions: { x: number; y: number; player: Participant | 'BYE'}[] = [];
-        for (let i = 0; i < roundPositions.length; i += 2) {
-          const p1Pos = roundPositions[i];
-          const p2Pos = roundPositions[i + 1];
+      // Draw subsequent rounds
+      while (currentRoundPositions.length > 1) {
+          const nextRoundPositions: Position[] = [];
+          for (let i = 0; i < currentRoundPositions.length; i += 2) {
+              const p1Pos = currentRoundPositions[i];
+              const p2Pos = currentRoundPositions[i + 1];
 
-          const p1IsBye = p1Pos.player === 'BYE';
-          const p2IsBye = p2Pos.player === 'BYE';
-          
-          let winnerY;
+              let winnerY: number;
+              let advancingPlayer: Participant | 'BYE';
+              const lineX1 = currentX + boxWidth;
+              const lineX2 = lineX1 + horizontalGap / 2;
+              
+              if (p1Pos.player === 'BYE') { // P2 advances
+                  winnerY = p2Pos.y;
+                  advancingPlayer = p2Pos.player;
+                  doc.line(lineX1, p2Pos.y + boxHeight / 2, lineX1 + horizontalGap, p2Pos.y + boxHeight / 2);
+              } else if (p2Pos.player === 'BYE') { // P1 advances
+                  winnerY = p1Pos.y;
+                  advancingPlayer = p1Pos.player;
+                  doc.line(lineX1, p1Pos.y + boxHeight / 2, lineX1 + horizontalGap, p1Pos.y + boxHeight / 2);
+              } else { // Standard match
+                  winnerY = (p1Pos.y + p2Pos.y) / 2;
+                  advancingPlayer = p1Pos.player; // Placeholder winner
+                  const y1 = p1Pos.y + boxHeight / 2;
+                  const y2 = p2Pos.y + boxHeight / 2;
+                  const midY = (y1 + y2) / 2;
+                  
+                  // Vertical connector first to avoid overlap glitch
+                  doc.line(lineX2, y1, lineX2, y2);
+                  
+                  // Horizontal lines from boxes to connector
+                  doc.line(lineX1, y1, lineX2, y1); 
+                  doc.line(lineX1, y2, lineX2, y2);
+                  
+                  // Line to next round
+                  doc.line(lineX2, midY, lineX2 + horizontalGap / 2, midY); 
+              }
 
-          if (!p2Pos) { // Odd number of players in this round (shouldn't happen after round 1)
-              winnerY = p1Pos.y;
-              doc.line(currentX + boxWidth, winnerY + boxHeight / 2, currentX + boxWidth + horizontalGap, winnerY + boxHeight / 2);
-              nextRoundPositions.push({ x: currentX + boxWidth + horizontalGap, y: winnerY, player: p1Pos.player });
-              continue;
+              nextRoundPositions.push({ x: currentX + boxWidth + horizontalGap, y: winnerY, player: advancingPlayer });
           }
-
-          if (p1IsBye) { // Player 2 gets a bye
-            winnerY = p2Pos.y;
-            doc.line(currentX + boxWidth, winnerY + boxHeight / 2, currentX + boxWidth + horizontalGap, winnerY + boxHeight / 2);
-            nextRoundPositions.push({ x: currentX + boxWidth + horizontalGap, y: winnerY, player: p2Pos.player });
-          } else if (p2IsBye) { // Player 1 gets a bye
-            winnerY = p1Pos.y;
-            doc.line(currentX + boxWidth, winnerY + boxHeight / 2, currentX + boxWidth + horizontalGap, winnerY + boxHeight / 2);
-            nextRoundPositions.push({ x: currentX + boxWidth + horizontalGap, y: winnerY, player: p1Pos.player });
-          } else { // Standard match
-            const y1 = p1Pos.y + boxHeight / 2;
-            const y2 = p2Pos.y + boxHeight / 2;
-            winnerY = (p1Pos.y + p2Pos.y) / 2;
-            
-            const lineX1 = currentX + boxWidth;
-            const lineX2 = lineX1 + horizontalGap / 2;
-
-            doc.line(lineX1, y1, lineX2, y1); // P1 horizontal
-            doc.line(lineX1, y2, lineX2, y2); // P2 horizontal
-            doc.line(lineX2, y1, lineX2, y2); // Vertical connector
-            doc.line(lineX2, winnerY + boxHeight / 2, lineX2 + horizontalGap / 2, winnerY + boxHeight / 2); // To next round
-            
-            nextRoundPositions.push({ x: currentX + boxWidth + horizontalGap, y: winnerY, player: p1Pos.player }); // Placeholder winner
-          }
-        }
-        roundPositions = nextRoundPositions;
-        currentX += horizontalGap;
-        playersInRound /= 2;
+          currentRoundPositions = nextRoundPositions;
+          currentX += horizontalGap;
       }
     });
 
@@ -338,5 +336,3 @@ export default function PoolsManager({ competition, participants, setParticipant
     </Card>
   );
 }
-
-    
