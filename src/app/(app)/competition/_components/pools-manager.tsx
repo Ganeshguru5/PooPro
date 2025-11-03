@@ -95,182 +95,73 @@ export default function PoolsManager({ competition, participants, setParticipant
   const handleExportPDF = () => {
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
     const { ageCategoryName, weightCategoryName, weightCategoryDescription } = getCategoryInfo(competition.age_category, competition.weight_category);
-
+  
+    // --- Document Header ---
     doc.setFontSize(16);
     doc.setFont('helvetica', 'bold');
     doc.text(competition.competition_name, pageWidth / 2, 15, { align: 'center' });
-    
+  
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
+    doc.text(`Venue: ${competition.address}`, pageWidth / 2, 22, { align: 'center' });
+
     if (competition.start_date && !isNaN(new Date(competition.start_date).getTime())) {
-        doc.text(`Date: ${format(new Date(competition.start_date), 'dd/MM/yyyy')}`, pageWidth / 2, 21, { align: 'center' });
+        const startDate = format(new Date(competition.start_date), 'dd/MM/yyyy');
+        const endDate = format(new Date(competition.end_date), 'dd/MM/yyyy');
+        doc.text(`From: ${startDate} To: ${endDate}`, pageWidth / 2, 28, { align: 'center' });
     }
-    doc.text(`Organized by: ${competition.organized_by}`, pageWidth / 2, 27, { align: 'center' });
-    doc.text(competition.address, pageWidth / 2, 33, { align: 'center' });
-
-    let yPos = 40;
-
+    doc.text(`Organised By: ${competition.organized_by}`, pageWidth / 2, 34, { align: 'center' });
+  
+    const weightInfo = `${ageCategoryName} - ${weightCategoryName} (${weightCategoryDescription})`;
+    doc.text(weightInfo, pageWidth - 14, 40, { align: 'right' });
+  
+    // --- Pool Logic ---
     const sortedParticipants = [...participants].sort((a, b) => a.name.localeCompare(b.name));
     const midPoint = Math.ceil(sortedParticipants.length / 2);
     const pool1 = sortedParticipants.slice(0, midPoint);
     const pool2 = sortedParticipants.slice(midPoint);
-
-    const twoPools = [
-      { name: 'Pool 1', participants: pool1 },
-      { name: 'Pool 2', participants: pool2 }
-    ];
-
-    const drawBracket = (poolName: string, poolParticipants: Participant[], startY: number) => {
-        if (poolParticipants.length === 0) return startY;
-
-        // --- Bracket Configuration ---
-        const playerBoxHeight = 5;
-        const playerBoxWidth = 45;
-        const verticalGap = 2; // Reduced gap
-        const horizontalGap = 10;
-        const startX = 14;
-        const fontSize = 6;
-
-        // --- Header for the Pool ---
-        doc.setFontSize(14);
-        doc.setFont('helvetica', 'bold');
-        doc.text(poolName, pageWidth / 2, startY, { align: 'center' });
-        let currentY = startY + 8;
-        
-        doc.setFontSize(9);
-        doc.setFont('helvetica', 'bold');
-        doc.text(`${ageCategoryName} - ${weightCategoryName}`, startX, currentY);
-
-        if (weightCategoryDescription) {
-            doc.setFontSize(7);
-            doc.setFont('helvetica', 'normal');
-            doc.text(`Weight: ${weightCategoryDescription}`, startX, currentY + 3);
-        }
-        currentY += 8;
-
-        const numPlayers = poolParticipants.length;
-        const bracketSize = Math.pow(2, Math.ceil(Math.log2(numPlayers)));
-        const numRounds = Math.log2(bracketSize);
-        const byes = bracketSize - numPlayers;
-
-        // Create the seeded participant list
-        let players: (Participant | 'BYE')[] = [];
-        if (numPlayers > 2) {
-            const seedOrder = getSeedOrder(bracketSize);
-            const playersWithByes = [...poolParticipants, ...Array(byes).fill('BYE')];
-            players = seedOrder.map(i => playersWithByes[i-1]);
-        } else {
-             players = [...poolParticipants, ...Array(bracketSize - numPlayers).fill('BYE')];
-        }
-
-
-        let roundCoords: {x: number, y:number}[][] = [];
-
-        // Draw players and calculate initial coordinates
-        doc.setFontSize(fontSize);
-        doc.setFont('helvetica', 'normal');
-        let initialCoords: {x: number, y:number}[] = [];
-        for (let i = 0; i < bracketSize; i++) {
-            const player = players[i];
-            const boxY = currentY + i * (playerBoxHeight + verticalGap);
-            const midY = boxY + playerBoxHeight / 2;
-
-            if (player !== 'BYE') {
-                doc.rect(startX, boxY, playerBoxWidth, playerBoxHeight);
-                const playerText = `${i + 1} ${player.district} ${player.name}`;
-                doc.text(playerText, startX + 1, midY + 1.5, {
-                    maxWidth: playerBoxWidth - 2,
-                    align: 'left',
-                });
-            }
-            initialCoords.push({ x: startX + playerBoxWidth, y: midY });
-        }
-        roundCoords.push(initialCoords);
-
-        // Draw bracket lines round by round
-        for (let round = 0; round < numRounds; round++) {
-            const prevRoundCoords = roundCoords[round];
-            const nextRoundCoords: {x: number, y:number}[] = [];
-            const currentX = prevRoundCoords[0].x;
-            const nextX = currentX + horizontalGap;
-
-            for (let i = 0; i < prevRoundCoords.length; i += 2) {
-                const p1 = prevRoundCoords[i];
-                const p2 = prevRoundCoords[i+1];
-                const midY = (p1.y + p2.y) / 2;
-
-                const isP1Bye = players[i] === 'BYE';
-                const isP2Bye = players[i+1] === 'BYE';
-                
-                if (!isP1Bye && !isP2Bye) {
-                    // Both players compete
-                    doc.line(p1.x, p1.y, nextX, p1.y);
-                    doc.line(p2.x, p2.y, nextX, p2.y);
-                    doc.line(nextX, p1.y, nextX, p2.y);
-                    doc.line(nextX, midY, nextX + horizontalGap, midY);
-                    nextRoundCoords.push({x: nextX + horizontalGap, y: midY});
-                } else if (isP1Bye && !isP2Bye) {
-                     // P2 gets a bye
-                    doc.line(p2.x, p2.y, nextX + horizontalGap, p2.y);
-                    nextRoundCoords.push({x: nextX + horizontalGap, y: p2.y});
-                } else if (!isP1Bye && isP2Bye) {
-                     // P1 gets a bye
-                    doc.line(p1.x, p1.y, nextX + horizontalGap, p1.y);
-                    nextRoundCoords.push({x: nextX + horizontalGap, y: p1.y});
-                } else {
-                    // Both are byes (or placeholders for next round)
-                    // This case should produce a valid coordinate for the next round's structure
-                    nextRoundCoords.push({ x: nextX + horizontalGap, y: midY });
-                }
-            }
-             // To handle byes correctly, we need to "play" the matches
-            const nextPlayers: (Participant | 'BYE')[] = [];
-            for (let i = 0; i < players.length; i += 2) {
-                if (players[i] === 'BYE') {
-                    nextPlayers.push(players[i+1]);
-                } else if (players[i+1] === 'BYE') {
-                    nextPlayers.push(players[i]);
-                } else {
-                    // A real match, placeholder for winner
-                    nextPlayers.push(players[i]); 
-                }
-            }
-            players = nextPlayers;
-            roundCoords.push(nextRoundCoords);
-        }
-
-        const bracketHeight = bracketSize * (playerBoxHeight + verticalGap);
-        return startY + bracketHeight;
+  
+    const drawPoolList = (poolName: string, poolParticipants: Participant[], startX: number, startY: number) => {
+      doc.setFontSize(12);
+      doc.setFont('helvetica', 'bold');
+      doc.text(poolName, startX, startY);
+  
+      const tableBody = poolParticipants.map((p, index) => [
+        `${index + 1}`,
+        p.district,
+        p.name
+      ]);
+      
+      (doc as any).autoTable({
+        head: [['S.No', 'District Code', 'Player Name']],
+        body: tableBody,
+        startY: startY + 5,
+        startX: startX,
+        theme: 'plain',
+        styles: { fontSize: 8, cellPadding: 1.5 },
+        headStyles: { fontStyle: 'bold', fillColor: [230, 230, 230] },
+        columnStyles: {
+            0: { cellWidth: 15 },
+            1: { cellWidth: 25 },
+            2: { cellWidth: 'auto' },
+        },
+        margin: { left: startX }
+      });
+  
+      return (doc as any).lastAutoTable.finalY;
     };
-    
-    const getSeedOrder = (size: number): number[] => {
-        if (size === 2) return [1, 2];
-        const prev = getSeedOrder(size / 2);
-        const next: number[] = [];
-        const halfSize = size / 2;
-        for (const seed of prev) {
-            next.push(seed);
-            next.push(size + 1 - seed);
-        }
-        return next;
-    };
-
-
-    twoPools.forEach(({ name, participants: poolParticipants }) => {
-      if (poolParticipants.length > 0) {
-        if (yPos > 40 && (yPos + 150) > pageHeight) { 
-            doc.addPage();
-            yPos = 20; 
-        }
-        yPos = drawBracket(name, poolParticipants, yPos);
-        yPos += 10; 
-      }
-    });
-
-    doc.save(`${competition.competition_name}_pools.pdf`);
-};
+  
+    const col1X = 14;
+    const col2X = pageWidth / 2 + 7;
+    let yPos = 50;
+  
+    drawPoolList('Pool 1', pool1, col1X, yPos);
+    drawPoolList('Pool 2', pool2, col2X, yPos);
+  
+    doc.save(`${competition.competition_name}_fixture.pdf`);
+  };
+  
 
 
   const handleExportExcel = () => {
@@ -372,5 +263,3 @@ export default function PoolsManager({ competition, participants, setParticipant
     </Card>
   );
 }
-
-    
