@@ -50,6 +50,14 @@ export default function ParticipantsList({ competition, participants, setPartici
     setParticipants(prev => prev.filter(p => p.id !== participantId));
   };
 
+  const handleFormSubmit = (newParticipantData: Participant) => {
+    if (editingParticipant) {
+      setParticipants(prev => prev.map(p => p.id === newParticipantData.id ? newParticipantData : p));
+    } else {
+      setParticipants(prev => [...prev, newParticipantData]);
+    }
+  };
+
   return (
     <>
       <Card>
@@ -139,7 +147,7 @@ export default function ParticipantsList({ competition, participants, setPartici
         setIsOpen={setDialogOpen}
         participant={editingParticipant}
         competition={competition}
-        setParticipants={setParticipants}
+        onFormSubmit={handleFormSubmit}
       />
     </>
   );
