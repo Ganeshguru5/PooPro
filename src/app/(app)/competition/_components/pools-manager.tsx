@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { useState, useMemo } from 'react';
@@ -160,20 +161,29 @@ export default function PoolsManager({ competition, participants, setParticipant
         let finalPlayerOrder: (Participant | 'BYE')[] = [];
         const playersWithByes = poolParticipants.slice(0, byes);
         const playersInFirstRound = poolParticipants.slice(byes);
-
-        for (let i = 0; i < playersInFirstRound.length; i += 2) {
-            finalPlayerOrder.push(playersInFirstRound[i]);
-            finalPlayerOrder.push(playersInFirstRound[i + 1]);
-        }
-        playersWithByes.forEach(player => {
-            finalPlayerOrder.push(player);
-            finalPlayerOrder.push('BYE');
-        });
         
-        // Ensure final order has power-of-two length
-        while (finalPlayerOrder.length < nextPowerOfTwo) {
-            finalPlayerOrder.push('BYE');
-            finalPlayerOrder.push('BYE');
+        // This creates a more standard seeding where byes are distributed
+        const rounds = Math.log2(nextPowerOfTwo);
+        let playerOrderSeed: (Participant| 'BYE' | null)[] = [...poolParticipants];
+        while(playerOrderSeed.length < nextPowerOfTwo){
+            playerOrderSeed.push(null); // Placeholder for bye
+        }
+
+        // Distribute players and byes
+        const finalOrder: (Participant| 'BYE')[] = [];
+        const playersToDistribute = [...poolParticipants];
+        for(let i=0; i<nextPowerOfTwo; i++){
+            if(i < byes){
+                finalOrder.push(playersToDistribute.shift()!);
+                finalOrder.push('BYE');
+                i++;
+            } else if (playersToDistribute.length > 0) {
+                 finalOrder.push(playersToDistribute.shift()!);
+            }
+        }
+        
+        while (finalOrder.length < nextPowerOfTwo) {
+            finalOrder.push('BYE');
         }
 
         let roundPositions: { x: number; y: number }[] = [];
@@ -182,9 +192,11 @@ export default function PoolsManager({ competition, participants, setParticipant
         // Draw initial players
         doc.setFontSize(5.5);
         doc.setFont('helvetica', 'normal');
-        for (let i = 0; i < finalPlayerOrder.length; i++) {
-            const player = finalPlayerOrder[i];
+        for (let i = 0; i < finalOrder.length; i++) {
+            const player = finalOrder[i];
             const boxY = currentY + i * (playerBoxHeight + verticalGap);
+            roundPositions.push({ x: currentX + playerBoxWidth, y: boxY + playerBoxHeight / 2 });
+            
             if (player !== 'BYE') {
                 doc.rect(currentX, boxY, playerBoxWidth, playerBoxHeight);
                 const playerText = `${i + 1} ${player.district} ${player.name}`;
@@ -193,46 +205,45 @@ export default function PoolsManager({ competition, participants, setParticipant
                     align: 'left',
                 });
             }
-            roundPositions.push({ x: currentX, y: boxY + playerBoxHeight / 2 });
         }
 
         // Draw connecting lines for all rounds
-        let playersInRound = finalPlayerOrder.length;
-        currentX += playerBoxWidth;
+        let playersInRound = finalOrder.length;
+        let roundIndex = 0;
         
         while (playersInRound > 1) {
             const nextRoundPositions: {x: number, y: number}[] = [];
+            currentX += horizontalGap;
+
             for (let i = 0; i < playersInRound; i += 2) {
-                const p1 = finalPlayerOrder[i];
-                const p2 = finalPlayerOrder[i+1];
                 const p1Pos = roundPositions[i];
                 const p2Pos = roundPositions[i+1];
+
+                const isP1Bye = finalOrder[i + Math.pow(2, roundIndex) -1] === 'BYE';
+                const isP2Bye = finalOrder[i + 1 + Math.pow(2, roundIndex) - 1] === 'BYE';
+                
                 const midY = (p1Pos.y + p2Pos.y) / 2;
 
-                if (p1 !== 'BYE' && p2 !== 'BYE') { // Match
-                    doc.line(p1Pos.x, p1Pos.y, p1Pos.x + horizontalGap / 2, p1Pos.y);
-                    doc.line(p2Pos.x, p2Pos.y, p2Pos.x + horizontalGap / 2, p2Pos.y);
-                    doc.line(p1Pos.x + horizontalGap / 2, p1Pos.y, p2Pos.x + horizontalGap / 2, p2Pos.y);
-                    doc.line(p1Pos.x + horizontalGap / 2, midY, p1Pos.x + horizontalGap, midY);
-                } else if (p1 !== 'BYE') { // p1 gets a bye
-                    doc.line(p1Pos.x, p1Pos.y, p1Pos.x + horizontalGap, p1Pos.y);
-                } else if (p2 !== 'BYE') { // p2 gets a bye
-                    doc.line(p2Pos.x, p2Pos.y, p2Pos.x + horizontalGap, p2Pos.y);
+                if (!isP1Bye) {
+                     doc.line(p1Pos.x, p1Pos.y, p1Pos.x + horizontalGap / 2, p1Pos.y);
                 }
-                nextRoundPositions.push({ x: currentX, y: midY });
+                if (!isP2Bye) {
+                    doc.line(p2Pos.x, p2Pos.y, p2Pos.x + horizontalGap / 2, p2Pos.y);
+                }
+                
+                if(!isP1Bye && !isP2Bye){
+                    doc.line(p1Pos.x + horizontalGap / 2, p1Pos.y, p2Pos.x + horizontalGap / 2, p2Pos.y); // Vertical connector
+                    doc.line(p1Pos.x + horizontalGap / 2, midY, p1Pos.x + horizontalGap, midY); // Horizontal to next round
+                } else if (!isP1Bye) { // p1 gets a bye
+                     doc.line(p1Pos.x, p1Pos.y, p1Pos.x + horizontalGap, p1Pos.y);
+                } else if (!isP2Bye) { // p2 gets a bye
+                     doc.line(p2Pos.x, p2Pos.y, p2Pos.x + horizontalGap, p2Pos.y);
+                }
+                 nextRoundPositions.push({ x: p1Pos.x + horizontalGap, y: midY });
             }
-            
-            // Filter out BYEs for the next round's logic
-            finalPlayerOrder = finalPlayerOrder.filter((_, i) => {
-                if (i % 2 === 1) return false; // Always remove second player
-                const p1 = finalPlayerOrder[i];
-                const p2 = finalPlayerOrder[i+1];
-                return p1 !== 'BYE' || p2 !== 'BYE'; // Keep if it's not a BYE vs BYE match
-            }).map((p, i) => (finalPlayerOrder[i*2+1] === 'BYE') ? p : 'TBD' );
-
             roundPositions = nextRoundPositions;
-            currentX += horizontalGap;
             playersInRound /= 2;
+            roundIndex++;
         }
 
         // Final line
