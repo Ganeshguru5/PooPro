@@ -136,15 +136,18 @@ export default function PoolsManager({ competition, participants, setParticipant
       if (numPlayers === 0) return;
 
       const bracketSize = Math.pow(2, Math.ceil(Math.log2(numPlayers)));
+      const byes = bracketSize - numPlayers;
       
       const seededPlayers: (Participant | 'BYE')[] = [];
       let playerIndex = 0;
-      for (let i = 0; i < bracketSize; i++) {
-        if ((i % 2 === 0 && playerIndex < numPlayers) || (bracketSize - i > numPlayers - playerIndex)) {
-            seededPlayers.push(players[playerIndex++]);
-        } else {
-            seededPlayers.push('BYE');
-        }
+      for (let i = 0; i < bracketSize / 2; i++) {
+          if (i < byes) {
+              seededPlayers.push(players[playerIndex++]);
+              seededPlayers.push('BYE');
+          } else {
+              seededPlayers.push(players[playerIndex++]);
+              seededPlayers.push(players[playerIndex++]);
+          }
       }
 
       // --- Drawing ---
@@ -170,8 +173,6 @@ export default function PoolsManager({ competition, participants, setParticipant
         if (player !== 'BYE') {
           doc.rect(startX, y, boxWidth, boxHeight);
           doc.text(`${player.district} - ${player.name}`, startX + 5, y + (boxHeight / 2) + 3);
-        } else {
-          // You can optionally draw something for a BYE, or leave it blank
         }
       }
 
@@ -194,16 +195,21 @@ export default function PoolsManager({ competition, participants, setParticipant
               const lineX1 = currentX + boxWidth;
               const lineX2 = lineX1 + currentHorizontalGap / 2;
 
-              if (p1Pos.player === 'BYE' && p2Pos.player !== 'BYE') { // P2 advances
+              if (p1Pos.player === 'BYE' && p2Pos?.player !== 'BYE') { // P2 advances
                   winnerY = p2Pos.y;
                   advancingPlayer = p2Pos.player;
                   const y2 = p2Pos.y + boxHeight / 2;
                   doc.line(lineX1, y2, lineX1 + currentHorizontalGap, y2);
-              } else if (p2Pos.player === 'BYE' && p1Pos.player !== 'BYE') { // P1 advances
+              } else if (p2Pos?.player === 'BYE' && p1Pos.player !== 'BYE') { // P1 advances
                   winnerY = p1Pos.y;
                   advancingPlayer = p1Pos.player;
                   const y1 = p1Pos.y + boxHeight / 2;
                   doc.line(lineX1, y1, lineX1 + currentHorizontalGap, y1);
+              } else if (!p2Pos) { // p1 has a bye (odd number of players in this round)
+                  winnerY = p1Pos.y;
+                  advancingPlayer = p1Pos.player;
+                  const y1 = p1Pos.y + boxHeight / 2;
+                  doc.line(currentX + boxWidth, y1, currentX + boxWidth + currentHorizontalGap, y1);
               } else if (p1Pos.player !== 'BYE' && p2Pos.player !== 'BYE') { // Standard match
                   const y1 = p1Pos.y + boxHeight / 2;
                   const y2 = p2Pos.y + boxHeight / 2;
@@ -341,3 +347,5 @@ export default function PoolsManager({ competition, participants, setParticipant
     </Card>
   );
 }
+
+    
