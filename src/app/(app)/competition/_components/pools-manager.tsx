@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useMemo } from 'react';
@@ -90,18 +91,22 @@ export default function PoolsManager({ competition, participants, setParticipant
   const poolNames = useMemo(() => ['unassigned', ...pools.filter(([key]) => key !== 'unassigned').map(([key]) => key)], [pools]);
   
   const handleExportPDF = () => {
-    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+    const doc = new jsPDF({ orientation: 'p', unit: 'pt', format: 'a4' });
     const { ageCategoryName, weightCategoryName, weightCategoryDescription } = getCategoryInfo(competition.age_category, competition.weight_category);
     const weightInfo = `${ageCategoryName} - ${weightCategoryName} (${weightCategoryDescription})`;
 
-    const sortedParticipants = [...participants].sort((a, b) => a.name.localeCompare(b.name));
-    const midPoint = Math.ceil(sortedParticipants.length / 2);
-    const pool1Participants = sortedParticipants.slice(0, midPoint);
-    const pool2Participants = sortedParticipants.slice(midPoint);
-    const allPools = [
-      { name: 'Pool 1', participants: pool1Participants },
-      { name: 'Pool 2', participants: pool2Participants }
-    ];
+    const allPools = pools
+      .filter(([poolName]) => poolName !== 'unassigned')
+      .map(([poolName, participants]) => ({
+        name: poolName,
+        participants: [...participants].sort((a,b) => a.name.localeCompare(b.name))
+      }));
+    
+    if (allPools.length === 0) {
+        toast({variant: 'destructive', title: "No Pools", description: "Cannot export PDF without generated pools."})
+        return;
+    }
+
 
     allPools.forEach((pool, index) => {
       if (pool.participants.length === 0) return;
@@ -116,7 +121,7 @@ export default function PoolsManager({ competition, participants, setParticipant
       doc.text(competition.competition_name, doc.internal.pageSize.getWidth() / 2, 30, { align: 'center' });
 
       doc.setFontSize(10);
-      doc.setFont('helvetica', 'normal');
+      docsetFont('helvetica', 'normal');
       doc.text(`Venue: ${competition.address}`, doc.internal.pageSize.getWidth() / 2, 45, { align: 'center' });
       if (competition.start_date && !isNaN(new Date(competition.start_date).getTime())) {
           const startDate = format(new Date(competition.start_date), 'dd/MM/yyyy');
@@ -140,21 +145,26 @@ export default function PoolsManager({ competition, participants, setParticipant
       
       const seededPlayers: (Participant | 'BYE')[] = [];
       let playerIndex = 0;
-      for (let i = 0; i < bracketSize / 2; i++) {
-          if (i < byes) {
-              seededPlayers.push(players[playerIndex++]);
-              seededPlayers.push('BYE');
-          } else {
-              seededPlayers.push(players[playerIndex++]);
-              seededPlayers.push(players[playerIndex++]);
-          }
+      // Distribute players and BYEs
+      // First, handle the players who will play in the first round
+      const playersInFirstRound = (numPlayers - byes) * 2;
+      const playersWithByes = byes;
+
+      let p = 0;
+      for(let i=0; i< byes; i++){
+        seededPlayers.push(players[p++]);
+        seededPlayers.push("BYE");
+      }
+      while(p < players.length) {
+        seededPlayers.push(players[p++]);
       }
 
+
       // --- Drawing ---
-      const boxWidth = 120;
-      const boxHeight = 18;
-      const verticalGap = 8;
-      const horizontalGap = 40;
+      const boxWidth = 100;
+      const boxHeight = 15;
+      const verticalGap = 5;
+      const horizontalGap = 30;
       const startX = 40;
       const startY = 120;
       
@@ -162,7 +172,7 @@ export default function PoolsManager({ competition, participants, setParticipant
       let roundPositions: Position[] = [];
 
       // Draw first round
-      for (let i = 0; i < seededPlayers.length; i++) {
+      for (let i = 0; i < bracketSize; i++) {
         const player = seededPlayers[i];
         const y = startY + i * (boxHeight + verticalGap);
         roundPositions.push({ x: startX, y, player });
@@ -170,7 +180,7 @@ export default function PoolsManager({ competition, participants, setParticipant
         doc.setFontSize(8);
         doc.setDrawColor(0);
         
-        if (player !== 'BYE') {
+        if (player && player !== 'BYE') {
           doc.rect(startX, y, boxWidth, boxHeight);
           doc.text(`${player.district} - ${player.name}`, startX + 5, y + (boxHeight / 2) + 3);
         }
@@ -195,22 +205,28 @@ export default function PoolsManager({ competition, participants, setParticipant
               const lineX1 = currentX + boxWidth;
               const lineX2 = lineX1 + currentHorizontalGap / 2;
 
-              if (p1Pos.player === 'BYE' && p2Pos?.player !== 'BYE') { // P2 advances
+              if (p1Pos.player === 'BYE') { // P2 advances
                   winnerY = p2Pos.y;
                   advancingPlayer = p2Pos.player;
-                  const y2 = p2Pos.y + boxHeight / 2;
-                  doc.line(lineX1, y2, lineX1 + currentHorizontalGap, y2);
-              } else if (p2Pos?.player === 'BYE' && p1Pos.player !== 'BYE') { // P1 advances
+                  if (advancingPlayer !== 'BYE') {
+                    const y2 = p2Pos.y + boxHeight / 2;
+                    doc.line(lineX1, y2, lineX1 + currentHorizontalGap, y2);
+                  }
+              } else if (p2Pos && p2Pos.player === 'BYE') { // P1 advances
                   winnerY = p1Pos.y;
                   advancingPlayer = p1Pos.player;
-                  const y1 = p1Pos.y + boxHeight / 2;
-                  doc.line(lineX1, y1, lineX1 + currentHorizontalGap, y1);
+                   if (advancingPlayer !== 'BYE') {
+                    const y1 = p1Pos.y + boxHeight / 2;
+                    doc.line(lineX1, y1, lineX1 + currentHorizontalGap, y1);
+                  }
               } else if (!p2Pos) { // p1 has a bye (odd number of players in this round)
                   winnerY = p1Pos.y;
                   advancingPlayer = p1Pos.player;
-                  const y1 = p1Pos.y + boxHeight / 2;
-                  doc.line(currentX + boxWidth, y1, currentX + boxWidth + currentHorizontalGap, y1);
-              } else if (p1Pos.player !== 'BYE' && p2Pos.player !== 'BYE') { // Standard match
+                  if (advancingPlayer !== 'BYE') {
+                    const y1 = p1Pos.y + boxHeight / 2;
+                    doc.line(currentX + boxWidth, y1, currentX + boxWidth + currentHorizontalGap, y1);
+                  }
+              } else { // Standard match
                   const y1 = p1Pos.y + boxHeight / 2;
                   const y2 = p2Pos.y + boxHeight / 2;
                   winnerY = (p1Pos.y + p2Pos.y) / 2; // Midpoint for the next box
@@ -226,9 +242,6 @@ export default function PoolsManager({ competition, participants, setParticipant
                   // Line to next round
                   const midY = (y1 + y2) / 2;
                   doc.line(lineX2, midY, lineX1 + currentHorizontalGap, midY); 
-              } else { // Both are BYEs, should not happen in a seeded bracket
-                  winnerY = (p1Pos.y + p2Pos.y) / 2;
-                  advancingPlayer = 'BYE';
               }
 
               const nextX = currentX + boxWidth + currentHorizontalGap;
@@ -349,3 +362,4 @@ export default function PoolsManager({ competition, participants, setParticipant
 }
 
     
+
